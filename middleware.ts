@@ -6,7 +6,14 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
+  // Only run auth on routes that need it — avoids Supabase call on every asset/page hit
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|sounds|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
+    '/dashboard/:path*',
+    '/lobby/:path*',
+    '/game/:path*',
+    '/profile/:path*',
+    '/shop',
+    '/auth/login',
+    '/auth/signup',
   ],
 }

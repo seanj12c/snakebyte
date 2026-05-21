@@ -1,10 +1,6 @@
 import Link from 'next/link'
-import { createClient } from '@/lib/supabase/server'
 
-export default async function LandingPage() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-
+export default function LandingPage() {
   return (
     <div className="flex flex-col items-center justify-center min-h-[calc(100vh-80px)] px-6 py-12 text-center max-w-4xl mx-auto">
       {/* Snake decoration */}
@@ -22,20 +18,12 @@ export default async function LandingPage() {
       </p>
 
       <div className="flex flex-wrap gap-4 justify-center mb-16">
-        {user ? (
-          <Link href="/dashboard" className="btn btn-primary px-8 py-4 text-lg">
-            Enter Dashboard ➔
-          </Link>
-        ) : (
-          <>
-            <Link href="/auth/login" className="btn btn-primary px-8 py-4 text-lg">
-              Play Now (Sign In)
-            </Link>
-            <Link href="/auth/signup" className="btn btn-secondary px-8 py-4 text-lg">
-              Create Account
-            </Link>
-          </>
-        )}
+        <Link href="/auth/login" className="btn btn-primary px-8 py-4 text-lg">
+          Play Now (Sign In)
+        </Link>
+        <Link href="/dashboard" className="btn btn-secondary px-8 py-4 text-lg">
+          Dashboard
+        </Link>
         <Link href="/leaderboard" className="btn btn-ghost px-8 py-4 text-lg border border-slate-700 hover:border-slate-500">
           Leaderboard 🏆
         </Link>

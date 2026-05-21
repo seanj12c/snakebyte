@@ -14,6 +14,7 @@ import MobileControls from '@/components/game/MobileControls'
 import ChatBox from '@/components/lobby/ChatBox'
 import { getPlayerColor } from '@/lib/utils/getPlayerColor'
 import type { GameState } from '@/types/game'
+import { toSyncPayload } from '@/lib/game/syncPayload'
 
 interface RoomDetails {
   id: string
@@ -155,7 +156,7 @@ export default function GamePage({ params }: { params: Promise<{ roomId: string 
     gameSpeed: room?.game_speed || 'normal',
     onStateUpdate: (state) => {
       if (isHost) {
-        broadcastState(state)
+        broadcastState(toSyncPayload(state))
       }
     },
     onGameEnd: handleHostGameEnd,

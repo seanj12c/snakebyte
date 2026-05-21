@@ -65,7 +65,7 @@ export default function DashboardPage() {
 
     if (user) {
       fetchRooms()
-      const interval = setInterval(fetchRooms, 5000)
+      const interval = setInterval(fetchRooms, 15000)
       return () => clearInterval(interval)
     }
   }, [user, loading, router, fetchRooms])

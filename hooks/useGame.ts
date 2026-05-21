@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback, useRef, useEffect } from 'react'
+import { useState, useCallback, useRef, useEffect, startTransition } from 'react'
 import type { GameState, Direction } from '@/types/game'
 import { gameTick, createInitialGameState } from '@/lib/game/engine'
 import { TICK_RATES } from '@/lib/game/constants'
@@ -78,7 +78,7 @@ export function useGame({
       const result = gameTick(gameStateRef.current, lastPowerUpSpawnRef.current)
       lastPowerUpSpawnRef.current = result.lastPowerUpSpawn
       gameStateRef.current = result.state
-      setGameState(result.state)
+      startTransition(() => setGameState(result.state))
       onStateUpdate?.(result.state)
 
       if (result.state.status === 'finished') {

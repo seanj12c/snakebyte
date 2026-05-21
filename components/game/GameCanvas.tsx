@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useEffect, useCallback } from 'react'
+import { useRef, useEffect, useCallback, useMemo } from 'react'
 import type { GameState } from '@/types/game'
 import { CANVAS_SIZE, POWER_UP_ICONS } from '@/lib/game/constants'
 
@@ -9,9 +9,54 @@ interface GameCanvasProps {
   canvasSize?: number
 }
 
+function buildGridLayer(gridSize: number, canvasSize: number): HTMLCanvasElement {
+  const layer = document.createElement('canvas')
+  layer.width = canvasSize
+  layer.height = canvasSize
+  const ctx = layer.getContext('2d')
+  if (!ctx) return layer
+
+  const cellSize = canvasSize / gridSize
+  ctx.fillStyle = '#0f172a'
+  ctx.fillRect(0, 0, canvasSize, canvasSize)
+  ctx.strokeStyle = 'rgba(51, 65, 85, 0.4)'
+  ctx.lineWidth = 0.5
+  for (let i = 0; i <= gridSize; i++) {
+    ctx.beginPath()
+    ctx.moveTo(i * cellSize, 0)
+    ctx.lineTo(i * cellSize, canvasSize)
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.moveTo(0, i * cellSize)
+    ctx.lineTo(canvasSize, i * cellSize)
+    ctx.stroke()
+  }
+  return layer
+}
+
+const ANIMATED_SKINS = new Set(['slime_goo', 'cosmic_dragon'])
+
 export default function GameCanvas({ gameState, canvasSize = CANVAS_SIZE }: GameCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const animFrameRef = useRef<number>(0)
+  const gridLayerRef = useRef<{ gridSize: number; layer: HTMLCanvasElement } | null>(null)
+
+  const needsContinuousAnimation = useMemo(() => {
+    if (!gameState) return false
+    if (gameState.status === 'countdown') return true
+    if (gameState.food.some((f) => f.type === 'golden')) return true
+    if (gameState.powerUps.length > 0) return true
+    return gameState.snakes.some((s) => s.equippedSkin && ANIMATED_SKINS.has(s.equippedSkin))
+  }, [gameState])
+
+  useEffect(() => {
+    if (!gameState) return
+    if (gridLayerRef.current?.gridSize === gameState.gridSize) return
+    gridLayerRef.current = {
+      gridSize: gameState.gridSize,
+      layer: buildGridLayer(gameState.gridSize, canvasSize),
+    }
+  }, [gameState?.gridSize, canvasSize])
 
   const drawGame = useCallback(() => {
     const canvas = canvasRef.current
@@ -22,23 +67,12 @@ export default function GameCanvas({ gameState, canvasSize = CANVAS_SIZE }: Game
 
     const cellSize = canvasSize / gameState.gridSize
 
-    // 1. Background
-    ctx.fillStyle = '#0f172a'
-    ctx.fillRect(0, 0, canvasSize, canvasSize)
-
-    // 2. Grid lines
-    ctx.strokeStyle = 'rgba(51, 65, 85, 0.4)'
-    ctx.lineWidth = 0.5
-    for (let i = 0; i <= gameState.gridSize; i++) {
-      ctx.beginPath()
-      ctx.moveTo(i * cellSize, 0)
-      ctx.lineTo(i * cellSize, canvasSize)
-      ctx.stroke()
-      ctx.beginPath()
-      ctx.moveTo(0, i * cellSize)
-      ctx.lineTo(canvasSize, i * cellSize)
-      ctx.stroke()
-    }
+    // 1–2. Cached background + grid
+    const cached =
+      gridLayerRef.current?.gridSize === gameState.gridSize
+        ? gridLayerRef.current.layer
+        : buildGridLayer(gameState.gridSize, canvasSize)
+    ctx.drawImage(cached, 0, 0)
 
     // 3. Food
     gameState.food.forEach((food) => {
@@ -336,14 +370,21 @@ export default function GameCanvas({ gameState, canvasSize = CANVAS_SIZE }: Game
     }
   }, [gameState, canvasSize])
 
+  // Redraw when game state advances (snake ticks) — not 60fps
   useEffect(() => {
+    drawGame()
+  }, [drawGame, gameState?.tick, gameState?.status, gameState?.countdown])
+
+  // Smooth animations only when needed (countdown, golden food, skins, power-ups)
+  useEffect(() => {
+    if (!needsContinuousAnimation) return
     const render = () => {
       drawGame()
       animFrameRef.current = requestAnimationFrame(render)
     }
     animFrameRef.current = requestAnimationFrame(render)
     return () => cancelAnimationFrame(animFrameRef.current)
-  }, [drawGame])
+  }, [needsContinuousAnimation, drawGame])
 
   return (
     <canvas

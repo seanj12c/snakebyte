@@ -7,6 +7,7 @@ import { useGameChannel } from '@/hooks/useGameChannel'
 import { createClient } from '@/lib/supabase/client'
 import ChatBox from '@/components/lobby/ChatBox'
 import { getPlayerColor } from '@/lib/utils/getPlayerColor'
+import { debounce } from '@/lib/utils/debounce'
 
 interface LobbyPlayer {
   userId: string
@@ -73,6 +74,13 @@ export default function LobbyPage({ params }: { params: Promise<{ roomId: string
     }
   }, [roomId, user, router])
 
+  const debouncedFetchRoomInfo = useCallback(
+    debounce(() => {
+      fetchRoomInfo()
+    }, 400),
+    [fetchRoomInfo]
+  )
+
   useEffect(() => {
     if (!loading && !user) {
       router.push('/auth/login')
@@ -94,7 +102,7 @@ export default function LobbyPage({ params }: { params: Promise<{ roomId: string
             filter: `room_id=eq.${roomId}`,
           },
           () => {
-            fetchRoomInfo()
+            debouncedFetchRoomInfo()
           }
         )
         .subscribe()
@@ -123,7 +131,7 @@ export default function LobbyPage({ params }: { params: Promise<{ roomId: string
         window.removeEventListener('pagehide', handlePageHide)
       }
     }
-  }, [user, loading, fetchRoomInfo, roomId, router])
+  }, [user, loading, fetchRoomInfo, debouncedFetchRoomInfo, roomId, router])
 
   // Presence Sync Handler (kept for general online tracking, but no longer controls the main player slots list)
   const handlePresenceSync = useCallback((presenceState: any) => {

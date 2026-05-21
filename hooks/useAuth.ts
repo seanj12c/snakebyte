@@ -19,7 +19,7 @@ export function useAuth() {
       if (user) {
         const { data } = await supabase
           .from('profiles')
-          .select('*')
+          .select('id, username, display_name, avatar_url, coins, level, xp, total_wins, total_games, best_score, total_score, equipped_skin, created_at, updated_at')
           .eq('id', user.id)
           .single()
         setProfile(data)
@@ -35,7 +35,7 @@ export function useAuth() {
         if (session?.user) {
           const { data } = await supabase
             .from('profiles')
-            .select('*')
+            .select('id, username, display_name, avatar_url, coins, level, xp, total_wins, total_games, best_score, total_score, equipped_skin, created_at, updated_at')
             .eq('id', session.user.id)
             .single()
           setProfile(data)
