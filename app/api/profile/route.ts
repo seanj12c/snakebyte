@@ -33,11 +33,12 @@ export async function PUT(request: Request) {
   const body = await request.json()
   const updates: Record<string, unknown> = { updated_at: new Date().toISOString() }
 
-  if (body.username) {
-    if (!/^[a-zA-Z0-9_]{3,20}$/.test(body.username)) {
-      return NextResponse.json({ error: 'Invalid username format' }, { status: 400 })
+  if (body.displayName !== undefined) {
+    const name = body.displayName.trim()
+    if (name.length < 1 || name.length > 30) {
+      return NextResponse.json({ error: 'Display name must be 1-30 characters' }, { status: 400 })
     }
-    updates.username = body.username
+    updates.display_name = name
   }
 
   if (body.avatarUrl !== undefined) {

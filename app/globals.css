@@ -1118,3 +1118,54 @@ h1, h2, h3, h4, h5, h6 {
   from { opacity: 0; transform: scale(0.95); }
   to { opacity: 1; transform: scale(1); }
 }
+
+/* Profile Avatar Upload */
+.profile-avatar-edit-preview {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  background: #312e81;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  border: 3px solid #6366f1;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+
+.profile-avatar-edit-preview:hover {
+  border-color: #818cf8;
+  box-shadow: 0 0 20px rgba(99, 102, 241, 0.3);
+}
+
+.avatar-edit-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.2s;
+  font-size: 1.5rem;
+}
+
+.profile-avatar-edit-preview:hover .avatar-edit-overlay {
+  opacity: 1;
+}
+
+/* Read-only form input */
+.form-input-readonly {
+  background: rgba(15, 23, 42, 0.4);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 8px;
+  padding: 12px 16px;
+  color: #94a3b8;
+  font-size: 0.95rem;
+  cursor: not-allowed;
+  user-select: all;
+}
+

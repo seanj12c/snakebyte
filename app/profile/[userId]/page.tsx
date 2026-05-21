@@ -1,6 +1,6 @@
 'use client'
 
-import { use, useState, useEffect, useCallback } from 'react'
+import { use, useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { useAuth } from '@/hooks/useAuth'
 import { createClient } from '@/lib/supabase/client'
@@ -9,6 +9,7 @@ import { formatScore } from '@/lib/utils/formatScore'
 interface Profile {
   id: string
   username: string
+  display_name: string | null
   avatar_url: string | null
   total_wins: number
   total_games: number
@@ -29,17 +30,23 @@ export default function ProfilePage({ params }: { params: Promise<{ userId: stri
   const { userId } = use(params)
   const { user, profile: myProfile, loading: authLoading } = useAuth()
   const router = useRouter()
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [profile, setProfile] = useState<Profile | null>(null)
   const [scores, setScores] = useState<UserScore[]>([])
   const [loading, setLoading] = useState(true)
+  const [userEmail, setUserEmail] = useState('')
 
   // Edit Mode
   const [editMode, setEditMode] = useState(false)
-  const [newUsername, setNewUsername] = useState('')
-  const [newAvatarUrl, setNewAvatarUrl] = useState('')
+  const [newDisplayName, setNewDisplayName] = useState('')
   const [editLoading, setEditLoading] = useState(false)
   const [editError, setEditError] = useState('')
+
+  // Avatar upload
+  const [avatarPreview, setAvatarPreview] = useState<string | null>(null)
+  const [avatarFile, setAvatarFile] = useState<File | null>(null)
+  const [uploadingAvatar, setUploadingAvatar] = useState(false)
 
   const fetchProfileData = useCallback(async () => {
     try {
@@ -56,8 +63,7 @@ export default function ProfilePage({ params }: { params: Promise<{ userId: stri
         throw new Error('Profile not found')
       }
       setProfile(profileData)
-      setNewUsername(profileData.username)
-      setNewAvatarUrl(profileData.avatar_url || '')
+      setNewDisplayName(profileData.display_name || profileData.username || '')
 
       // Fetch last 10 games
       const { data: scoresData } = await supabase
@@ -80,24 +86,79 @@ export default function ProfilePage({ params }: { params: Promise<{ userId: stri
     fetchProfileData()
   }, [fetchProfileData])
 
+  // Get current user's email
+  useEffect(() => {
+    if (user && user.id === userId) {
+      setUserEmail(user.email || '')
+    }
+  }, [user, userId])
+
+  const handleAvatarSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    // Validate file type
+    const allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+    if (!allowedTypes.includes(file.type)) {
+      setEditError('Invalid file type. Allowed: JPG, PNG, WebP, GIF')
+      return
+    }
+
+    // Validate file size (2MB max)
+    if (file.size > 2 * 1024 * 1024) {
+      setEditError('File too large. Maximum size is 2MB.')
+      return
+    }
+
+    setEditError('')
+    setAvatarFile(file)
+
+    // Show local preview
+    const reader = new FileReader()
+    reader.onload = (ev) => {
+      setAvatarPreview(ev.target?.result as string)
+    }
+    reader.readAsDataURL(file)
+  }
+
+  const handleRemoveAvatarPreview = () => {
+    setAvatarFile(null)
+    setAvatarPreview(null)
+    if (fileInputRef.current) {
+      fileInputRef.current.value = ''
+    }
+  }
+
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault()
     setEditError('')
     setEditLoading(true)
 
-    if (!/^[a-zA-Z0-9_]{3,20}$/.test(newUsername)) {
-      setEditError('Username must be 3-20 characters, alphanumeric and underscores only')
-      setEditLoading(false)
-      return
-    }
-
     try {
+      // 1. Upload avatar if a new file was selected
+      if (avatarFile) {
+        setUploadingAvatar(true)
+        const formData = new FormData()
+        formData.append('avatar', avatarFile)
+
+        const uploadRes = await fetch('/api/profile/upload-avatar', {
+          method: 'POST',
+          body: formData,
+        })
+
+        const uploadData = await uploadRes.json()
+        if (!uploadRes.ok) {
+          throw new Error(uploadData.error || 'Failed to upload avatar')
+        }
+        setUploadingAvatar(false)
+      }
+
+      // 2. Update display name
       const res = await fetch('/api/profile', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          username: newUsername,
-          avatarUrl: newAvatarUrl || null,
+          displayName: newDisplayName.trim(),
         }),
       })
 
@@ -106,17 +167,22 @@ export default function ProfilePage({ params }: { params: Promise<{ userId: stri
         throw new Error(data.error || 'Failed to update profile')
       }
 
-      setProfile(data)
+      // Refresh profile data to show updated avatar + display name
+      await fetchProfileData()
+      setAvatarFile(null)
+      setAvatarPreview(null)
       setEditMode(false)
     } catch (err: any) {
       setEditError(err.message || 'An error occurred')
     } finally {
       setEditLoading(false)
+      setUploadingAvatar(false)
     }
   }
 
   const isOwnProfile = user?.id === userId
   const winRate = profile?.total_games ? ((profile.total_wins / profile.total_games) * 100).toFixed(0) : '0'
+  const displayAvatar = avatarPreview || profile?.avatar_url
 
   if (loading || authLoading) {
     return (
@@ -130,9 +196,9 @@ export default function ProfilePage({ params }: { params: Promise<{ userId: stri
     <div className="profile-container">
       {/* Profile Info Card */}
       <div className="glass profile-card">
-        <div className="profile-avatar-large">
-          {profile?.avatar_url ? (
-            <img src={profile.avatar_url} alt={profile.username} />
+        <div className="profile-avatar-large" style={{ position: 'relative' }}>
+          {displayAvatar ? (
+            <img src={displayAvatar} alt={profile?.username} />
           ) : (
             profile?.username[0].toUpperCase()
           )}
@@ -140,7 +206,10 @@ export default function ProfilePage({ params }: { params: Promise<{ userId: stri
 
         <div className="profile-info flex-1">
           <div className="flex items-center gap-4 flex-wrap">
-            <h1 className="profile-username-title">{profile?.username}</h1>
+            <div>
+              <h1 className="profile-username-title">{profile?.display_name || profile?.username}</h1>
+              <span className="text-sm text-slate-400">@{profile?.username}</span>
+            </div>
             {isOwnProfile && !editMode && (
               <button onClick={() => setEditMode(true)} className="btn btn-secondary btn-sm">
                 ✏️ Edit Profile
@@ -156,39 +225,108 @@ export default function ProfilePage({ params }: { params: Promise<{ userId: stri
       {/* Edit Profile Panel */}
       {editMode && (
         <div className="glass p-6 rounded-2xl">
-          <h2 className="text-xl font-bold mb-4 text-indigo-300">Edit Profile Details</h2>
-          <form onSubmit={handleUpdateProfile} className="flex flex-col gap-4 max-w-md">
+          <h2 className="text-xl font-bold mb-6 text-indigo-300">Edit Profile Details</h2>
+          <form onSubmit={handleUpdateProfile} className="flex flex-col gap-6 max-w-lg">
+            {/* Avatar Upload */}
             <div className="form-group">
-              <label>Username</label>
+              <label>Profile Picture</label>
+              <div className="flex items-center gap-6">
+                <div
+                  className="profile-avatar-edit-preview"
+                  onClick={() => fileInputRef.current?.click()}
+                  title="Click to change avatar"
+                >
+                  {displayAvatar ? (
+                    <img src={displayAvatar} alt="Preview" style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
+                  ) : (
+                    <span style={{ fontSize: '2rem', fontWeight: 700, color: '#a5b4fc' }}>
+                      {profile?.username[0].toUpperCase()}
+                    </span>
+                  )}
+                  <div className="avatar-edit-overlay">
+                    <span>📷</span>
+                  </div>
+                </div>
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="btn btn-secondary btn-sm"
+                  >
+                    Choose Image
+                  </button>
+                  {avatarFile && (
+                    <button
+                      type="button"
+                      onClick={handleRemoveAvatarPreview}
+                      className="text-xs text-red-400 hover:text-red-300 cursor-pointer"
+                    >
+                      ✕ Remove selection
+                    </button>
+                  )}
+                  <span className="text-[11px] text-slate-500">JPG, PNG, WebP, GIF · Max 2MB</span>
+                </div>
+              </div>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                onChange={handleAvatarSelect}
+                style={{ display: 'none' }}
+              />
+            </div>
+
+            {/* Display Name (editable) */}
+            <div className="form-group">
+              <label>Display Name</label>
               <input
                 type="text"
-                value={newUsername}
-                onChange={(e) => setNewUsername(e.target.value)}
-                placeholder="New username"
-                maxLength={20}
+                value={newDisplayName}
+                onChange={(e) => setNewDisplayName(e.target.value)}
+                placeholder="Your display name"
+                maxLength={30}
                 required
                 className="form-input"
               />
+              <span className="text-[11px] text-slate-500">This is shown publicly. 1-30 characters.</span>
             </div>
+
+            {/* Username (read-only) */}
             <div className="form-group">
-              <label>Avatar URL (Image link)</label>
-              <input
-                type="url"
-                value={newAvatarUrl}
-                onChange={(e) => setNewAvatarUrl(e.target.value)}
-                placeholder="https://example.com/avatar.jpg"
-                className="form-input"
-              />
+              <label>Username</label>
+              <div className="form-input-readonly">
+                @{profile?.username}
+              </div>
+              <span className="text-[11px] text-slate-500">Username cannot be changed.</span>
             </div>
+
+            {/* Email (read-only) */}
+            {isOwnProfile && userEmail && (
+              <div className="form-group">
+                <label>Email</label>
+                <div className="form-input-readonly">
+                  {userEmail}
+                </div>
+                <span className="text-[11px] text-slate-500">Email cannot be changed here.</span>
+              </div>
+            )}
 
             {editError && <p className="form-error">{editError}</p>}
 
             <div className="flex gap-4">
-              <button type="button" onClick={() => setEditMode(false)} className="btn btn-secondary">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditMode(false)
+                  handleRemoveAvatarPreview()
+                  setEditError('')
+                }}
+                className="btn btn-secondary"
+              >
                 Cancel
               </button>
               <button type="submit" disabled={editLoading} className="btn btn-primary">
-                {editLoading ? 'Saving...' : 'Save Updates'}
+                {uploadingAvatar ? 'Uploading Avatar...' : editLoading ? 'Saving...' : 'Save Updates'}
               </button>
             </div>
           </form>

@@ -99,8 +99,28 @@ export default function LobbyPage({ params }: { params: Promise<{ roomId: string
         )
         .subscribe()
 
+      // Cleanup: remove player from room when tab is closed or navigated away
+      const cleanupUrl = `/api/rooms/${roomId}/leave`
+
+      const handleBeforeUnload = () => {
+        // Use sendBeacon for reliable delivery during page unload
+        navigator.sendBeacon(cleanupUrl)
+      }
+
+      const handlePageHide = (e: PageTransitionEvent) => {
+        // pagehide with persisted=false means the page is being discarded
+        if (!e.persisted) {
+          navigator.sendBeacon(cleanupUrl)
+        }
+      }
+
+      window.addEventListener('beforeunload', handleBeforeUnload)
+      window.addEventListener('pagehide', handlePageHide)
+
       return () => {
         channel.unsubscribe()
+        window.removeEventListener('beforeunload', handleBeforeUnload)
+        window.removeEventListener('pagehide', handlePageHide)
       }
     }
   }, [user, loading, fetchRoomInfo, roomId, router])
@@ -193,34 +213,7 @@ export default function LobbyPage({ params }: { params: Promise<{ roomId: string
 
   const handleLeaveRoom = async () => {
     try {
-      const { createClient } = await import('@/lib/supabase/client')
-      const supabase = createClient()
-      
-      // Remove from room players join table
-      await supabase
-        .from('room_players')
-        .delete()
-        .eq('room_id', roomId)
-        .eq('user_id', user?.id)
-
-      // If host, delete room or assign new host
-      if (isHost && user) {
-        const nextPlayer = players.find((p) => p.userId !== user.id)
-        if (nextPlayer) {
-          // Assign next player as host
-          await supabase
-            .from('rooms')
-            .update({ host_id: nextPlayer.userId })
-            .eq('id', roomId)
-        } else {
-          // Delete empty room
-          await supabase
-            .from('rooms')
-            .delete()
-            .eq('id', roomId)
-        }
-      }
-
+      await fetch(`/api/rooms/${roomId}/leave`, { method: 'POST' })
       router.push('/dashboard')
     } catch (err) {
       console.error(err)
